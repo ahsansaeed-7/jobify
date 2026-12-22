@@ -1,7 +1,8 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
-
+import dj_database_url
+import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -12,6 +13,15 @@ ALLOWED_HOSTS = [
     "127.0.0.1",
     ".vercel.app",
 ]
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+DATABASES = {
+    "default": dj_database_url.parse(
+        DATABASE_URL,
+        conn_max_age=0,
+        ssl_require=True,
+    )
+}
 CSRF_TRUSTED_ORIGINS = [
     "https://*.vercel.app",
 ]
