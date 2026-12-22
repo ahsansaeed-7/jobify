@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}My Applications | Jobify{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <span class="eyebrow">YOUR CAREER JOURNEY</span>
+    <h1>My applications</h1>
+    <p>Keep track of the opportunities you've applied for.</p>
+  </section>
+
+  <section class="section">
+    {% for a in applications %}
+      <div class="application-row">
+        <div>
+          <h3>{{ a.job_title }}</h3>
+          <p class="muted">{{ a.company }} · {{ a.created_at|date:'M d, Y' }}</p>
+        </div>
+        <span class="status">{{ a.status }}</span>
+      </div>
+    {% empty %}
+      <div class="empty">You haven't applied for any jobs yet. <a href="/jobs/">Explore jobs</a>.</div>
+    {% endfor %}
+  </section>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Jobify | Find your next opportunity{% endblock %}
+{% block content %}
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">YOUR NEXT CHAPTER STARTS HERE</span>
+      <h1>Find a job that <em>moves you</em> forward.</h1>
+      <p>Explore opportunities from growing teams and leading companies. Your next opportunity is one search away.</p>
+      <form class="search" action="/jobs/">
+        <input name="q" placeholder="Job title, company or location">
+        <button class="btn">Search jobs →</button>
+      </form>
+      <div class="hero-note">Discover roles. Apply with confidence. Grow your career.</div>
+    </div>
+    <div class="hero-art">
+      <div class="art-card">
+        <span class="art-icon">✦</span>
+        <h3>Make your next move.</h3>
+        <p>Opportunities that match your ambition.</p>
+        <div class="art-line"></div>
+        <div class="art-line short"></div>
+        <div class="art-pill">Career starts here ↗</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">OPPORTUNITIES</span>
+        <h2>Latest job openings</h2>
+        <p>Explore roles from companies looking for talent like you.</p>
+      </div>
+      <a class="text-link" href="/jobs/">View all jobs →</a>
+    </div>
+    <div class="job-grid">
+      {% for job in jobs %}
+        <a class="job-card" href="/jobs/{{ job.id }}/">
+          <div class="company-mark">{{ job.company|first|upper }}</div>
+          <span class="tag">{{ job.job_type }}</span>
+          <h3>{{ job.title }}</h3>
+          <p class="muted">{{ job.company }} · {{ job.location }}</p>
+          <div class="job-bottom">
+            <strong>{{ job.salary }}</strong>
+            <span>View details →</span>
+          </div>
+        </a>
+      {% empty %}
+        <div class="empty">No jobs have been posted yet. Check back soon.</div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="cta">
+    <div>
+      <span class="eyebrow">READY FOR WHAT'S NEXT?</span>
+      <h2>Your skills deserve the right opportunity.</h2>
+      <p>Create your profile, upload your CV and start applying.</p>
+    </div>
+    <a class="btn light" href="/register/">Create free account →</a>
+  </section>
+{% endblock %}

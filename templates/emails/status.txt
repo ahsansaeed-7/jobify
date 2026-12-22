@@ -1,0 +1,15 @@
+Hi {{ name }},
+
+{{ heading }}
+
+{{ message }}
+
+Job title: {{ job_title }}
+Company: {{ company }}
+Status: {{ status }}
+
+View your applications: {{ applications_url }}
+View the job: {{ job_url }}
+Browse more jobs: {{ jobs_url }}
+
+Jobify - Find meaningful work. Build your future.

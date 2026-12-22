@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Admin Dashboard | Jobify{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <span class="eyebrow">ADMIN WORKSPACE</span>
+    <h1>Dashboard overview</h1>
+    <p>Manage job listings and review candidate applications.</p>
+    <a class="btn" href="/admin-panel/add-job/">+ Add a job</a>
+  </section>
+
+  <section class="section">
+    <div class="stats">
+      <div>
+        <small>Published jobs</small>
+        <strong>{{ jobs|length }}</strong>
+      </div>
+      <div>
+        <small>Candidates</small>
+        <strong>{{ candidate_count }}</strong>
+      </div>
+      <div>
+        <small>Applications</small>
+        <strong>{{ application_count }}</strong>
+      </div>
+    </div>
+
+    <h2>Manage jobs</h2>
+    {% for job in jobs %}
+      <div class="application-row">
+        <div>
+          <h3>{{ job.title }}</h3>
+          <p class="muted">{{ job.company }} · {{ job.location }}{% if not job.active %} · Archived{% endif %}</p>
+        </div>
+        <form method="post" action="/admin-panel/job/{{ job.id }}/delete/">
+          {% csrf_token %}
+          <button class="btn danger small" {% if not job.active %}disabled{% endif %}>Archive</button>
+        </form>
+      </div>
+    {% empty %}
+      <p>No jobs yet.</p>
+    {% endfor %}
+
+    <h2 class="admin-sub">Candidate applications</h2>
+    {% for a in applications %}
+      <div class="application-row app-row">
+        <div>
+          <h3>{{ a.candidate_name }} — {{ a.job_title }}</h3>
+          <p class="muted">{{ a.candidate_email }} · <a href="/media/{{ a.cv }}" target="_blank" rel="noopener">View CV</a></p>
+          <span class="status">{{ a.status }}</span>
+        </div>
+        <div class="status-actions">
+          <form method="post" action="/admin-panel/application/{{ a.id }}/Under%20Review/">
+            {% csrf_token %}
+            <button class="btn small secondary">Review</button>
+          </form>
+          <form method="post" action="/admin-panel/application/{{ a.id }}/Shortlisted/">
+            {% csrf_token %}
+            <button class="btn small">Shortlist</button>
+          </form>
+          <form method="post" action="/admin-panel/application/{{ a.id }}/Rejected/">
+            {% csrf_token %}
+            <button class="btn small danger">Reject</button>
+          </form>
+          <form method="post" action="/admin-panel/application/{{ a.id }}/Accepted/">
+            {% csrf_token %}
+            <button class="btn small secondary">Accept</button>
+          </form>
+        </div>
+      </div>
+    {% empty %}
+      <p>No applications received yet.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

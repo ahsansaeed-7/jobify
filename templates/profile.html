@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}My Profile | Jobify{% endblock %}
+{% block content %}
+  <section class="form-page">
+    <div class="form-card wide">
+      <span class="eyebrow">CANDIDATE PROFILE</span>
+      <h1>Your details</h1>
+      <p class="muted">Complete your profile and upload a PDF CV before applying.</p>
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label>Full name</label>
+        <input name="name" value="{{ user.name }}" required>
+        <label>Email address</label>
+        <input value="{{ user.email }}" disabled>
+        <label>Phone</label>
+        <input name="phone" value="{{ user.phone|default:'' }}">
+        <label>Education</label>
+        <textarea name="education" rows="3">{{ user.education|default:'' }}</textarea>
+        <label>Skills</label>
+        <textarea name="skills" rows="3" placeholder="e.g. HTML, CSS, JavaScript">{{ user.skills|default:'' }}</textarea>
+        <label>Upload CV (PDF, max 5 MB)</label>
+        <input type="file" name="cv" accept="application/pdf,.pdf">
+        <button class="btn full">Save profile</button>
+      </form>
+      {% if user.cv %}
+        <p class="success">CV uploaded: <a href="/media/{{ user.cv }}" target="_blank" rel="noopener">View CV</a></p>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

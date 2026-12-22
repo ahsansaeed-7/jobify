@@ -1,0 +1,13 @@
+Welcome to Jobify, {{ name }}!
+
+Your candidate account is ready. You can now build your profile,
+upload your CV and apply to open roles in a few clicks.
+
+Account email: {{ email }}
+
+Next steps:
+1. Complete your profile: {{ profile_url }}
+2. Upload your CV as a PDF file (max 5 MB).
+3. Browse jobs and apply: {{ jobs_url }}
+
+Jobify - Find meaningful work. Build your future.

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Find Jobs | Jobify{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <span class="eyebrow">EXPLORE OPPORTUNITIES</span>
+    <h1>Find your next job.</h1>
+    <p>Search open roles and discover where you can make an impact.</p>
+    <form class="search compact" action="/jobs/">
+      <input name="q" value="{{ q }}" placeholder="Search title, company or location">
+      <button class="btn">Search</button>
+    </form>
+  </section>
+
+  <section class="section">
+    <div class="job-grid">
+      {% for job in jobs %}
+        <a class="job-card" href="/jobs/{{ job.id }}/">
+          <div class="company-mark">{{ job.company|first|upper }}</div>
+          <span class="tag">{{ job.job_type }}</span>
+          <h3>{{ job.title }}</h3>
+          <p class="muted">{{ job.company }} · {{ job.location }}</p>
+          <div class="job-bottom">
+            <strong>{{ job.salary }}</strong>
+            <span>View details →</span>
+          </div>
+        </a>
+      {% empty %}
+        <div class="empty">No matching jobs found.</div>
+      {% endfor %}
+    </div>
+  </section>
+{% endblock %}

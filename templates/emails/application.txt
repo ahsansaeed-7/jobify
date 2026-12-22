@@ -1,0 +1,15 @@
+Thanks for applying, {{ name }}!
+
+Your application was submitted successfully. The employer will
+review your profile and CV.
+
+Job title: {{ job_title }}
+Company: {{ company }}
+{% if job_type %}Job type: {{ job_type }}
+{% endif %}{% if salary %}Salary: {{ salary }}
+{% endif %}Status: {{ status }}
+
+Track your applications: {{ applications_url }}
+View the job: {{ job_url }}
+
+Jobify - Find meaningful work. Build your future.

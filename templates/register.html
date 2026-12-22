@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Create account | Jobify{% endblock %}
+{% block content %}
+  <section class="form-page">
+    <div class="form-card">
+      <span class="eyebrow">GET STARTED</span>
+      <h1>Create your account</h1>
+      <p class="muted">Join Jobify and find your next opportunity.</p>
+      <form method="post">
+        {% csrf_token %}
+        <label>Full name</label>
+        <input name="name" required>
+        <label>Email address</label>
+        <input type="email" name="email" required>
+        <label>Password (at least 8 characters)</label>
+        <input type="password" name="password" minlength="8" required>
+        <button class="btn full">Create account</button>
+      </form>
+      <p class="form-foot">Already registered? <a href="/login/">Login</a></p>
+    </div>
+  </section>
+{% endblock %}
