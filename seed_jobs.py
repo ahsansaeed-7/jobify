@@ -1,7 +1,15 @@
-"""Add sample jobs to the MongoDB database if they do not exist."""
+"""Add sample jobs to the database if they do not exist."""
 
+import os
 from datetime import datetime, timezone, timedelta
-from portal.db import jobs
+from uuid import uuid4
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "jobify.settings")
+
+import django
+django.setup()
+
+from portal.models import Job
 
 SAMPLE_JOBS = [
     {
@@ -19,8 +27,8 @@ SAMPLE_JOBS = [
         "location": "Lahore",
         "job_type": "Full-time",
         "salary": "PKR 150,000 - 220,000",
-        "description": "Develop and maintain Django services and REST APIs. Manage data in MongoDB and improve application performance.",
-        "requirements": "3+ years with Python and Django\nExperience with MongoDB\nUnderstanding of REST APIs and security basics\nGit workflow knowledge",
+        "description": "Develop and maintain Django services and REST APIs. Manage data storage and improve application performance.",
+        "requirements": "3+ years with Python\nExperience with Django and REST APIs\nUnderstanding of database design\nGit workflow knowledge",
     },
     {
         "title": "UI/UX Designer",
@@ -84,15 +92,15 @@ def seed():
     skipped = 0
     now = datetime.now(timezone.utc)
     for index, job in enumerate(SAMPLE_JOBS):
-        if jobs.find_one({"title": job["title"], "company": job["company"]}):
+        if Job.objects.filter(title=job["title"], company=job["company"]).exists():
             skipped += 1
             continue
-        data = dict(job)
-        data.update({
-            "active": True,
-            "created_at": now - timedelta(hours=index),
-        })
-        jobs.insert_one(data)
+        Job.objects.create(
+            id=uuid4().hex[:24],
+            active=True,
+            created_at=now - timedelta(hours=index),
+            **job,
+        )
         inserted += 1
     return inserted, skipped
 
@@ -100,4 +108,4 @@ def seed():
 if __name__ == "__main__":
     added, skipped = seed()
     print(f"Jobs added: {added}, already present: {skipped}")
-    print(f"Total active jobs: {jobs.count_documents({'active': True})}")
+    print(f"Total active jobs: {Job.objects.filter(active=True).count()}")

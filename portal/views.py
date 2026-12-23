@@ -1,57 +1,79 @@
-from bson import ObjectId
-from bson.errors import InvalidId
 from datetime import datetime, timezone
+from uuid import uuid4
+
 from django.conf import settings
 from django.contrib import messages
-from django.shortcuts import render, redirect, get_object_or_404
-from django.views.decorators.http import require_POST
 from django.core.files.storage import FileSystemStorage
+from django.db import IntegrityError
+from django.db.models import Q
+from django.shortcuts import redirect, render
 from django.utils.text import get_valid_filename
-from .db import users, jobs, applications
+from django.views.decorators.http import require_POST
+
 from .emails import send_application_email, send_status_email, send_welcome_email
+from .models import Application, Job, User
 from .security import hash_password, verify_password
+
+
+def new_id():
+    return uuid4().hex[:24]
+
 
 def current_user(request):
     uid = request.session.get("user_id")
     if not uid:
         return None
-    try:
-        return users.find_one({"_id": ObjectId(uid)})
-    except InvalidId:
-        return None
+    return User.objects.filter(id=uid).first()
 
-def public_job(job):
-    job["id"] = str(job["_id"])
-    return job
+
+def application_email_data(application):
+    return {
+        "job_id": application.job_id,
+        "job_title": application.job_title,
+        "company": application.company,
+        "job_type": application.job_type,
+        "salary": application.salary,
+        "location": application.location,
+        "candidate_name": application.candidate_name,
+        "candidate_email": application.candidate_email,
+        "status": application.status,
+    }
+
 
 def home(request):
-    featured = [public_job(j) for j in jobs.find({"active": True}).sort("created_at", -1).limit(6)]
+    featured = list(Job.objects.filter(active=True).order_by("-created_at")[:6])
     return render(request, "home.html", {"jobs": featured, "user": current_user(request)})
+
 
 def job_list(request):
     q = request.GET.get("q", "").strip()
-    query = {"active": True}
+    results = Job.objects.filter(active=True)
     if q:
-        query["$or"] = [
-            {"title": {"$regex": q, "$options": "i"}},
-            {"company": {"$regex": q, "$options": "i"}},
-            {"location": {"$regex": q, "$options": "i"}},
-        ]
-    results = [public_job(j) for j in jobs.find(query).sort("created_at", -1)]
-    return render(request, "jobs.html", {"jobs": results, "q": q, "user": current_user(request)})
+        results = results.filter(
+            Q(title__icontains=q) | Q(company__icontains=q) | Q(location__icontains=q)
+        )
+    return render(
+        request,
+        "jobs.html",
+        {"jobs": list(results.order_by("-created_at")), "q": q, "user": current_user(request)},
+    )
+
 
 def job_detail(request, job_id):
-    try:
-        job = jobs.find_one({"_id": ObjectId(job_id), "active": True})
-    except InvalidId:
-        job = None
+    job = Job.objects.filter(id=job_id, active=True).first()
     if not job:
         messages.error(request, "That job could not be found.")
         return redirect("jobs")
-    job = public_job(job)
     user = current_user(request)
-    already_applied = bool(user and applications.find_one({"job_id": job_id, "candidate_id": str(user["_id"])}))
-    return render(request, "job_detail.html", {"job": job, "user": user, "already_applied": already_applied})
+    already_applied = bool(
+        user and Application.objects.filter(job_id=job_id, candidate_id=user.id).exists()
+    )
+    return render(
+        request,
+        "job_detail.html",
+        {"job": job, "user": user, "already_applied": already_applied},
+    )
+
 
 def register(request):
     if request.method == "POST":
@@ -60,116 +82,139 @@ def register(request):
         password = request.POST.get("password", "")
         if not name or not email or len(password) < 8:
             messages.error(request, "Enter your name, email and a password of at least 8 characters.")
-        elif users.find_one({"email": email}):
+        elif User.objects.filter(email=email).exists():
             messages.error(request, "An account with this email already exists.")
         else:
-            result = users.insert_one({
-                "name": name, "email": email, "password_hash": hash_password(password),
-                "role": "candidate", "phone": "", "education": "", "skills": "",
-                "cv": "", "created_at": datetime.now(timezone.utc)
-            })
-            request.session["user_id"] = str(result.inserted_id)
+            user = User.objects.create(
+                id=new_id(),
+                name=name,
+                email=email,
+                password_hash=hash_password(password),
+                role="candidate",
+                created_at=datetime.now(timezone.utc),
+            )
+            request.session["user_id"] = user.id
             send_welcome_email(name, email, request.build_absolute_uri("/").rstrip("/"))
             return redirect("profile")
     return render(request, "register.html", {"user": current_user(request)})
+
 
 def login_view(request):
     if request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
         password = request.POST.get("password", "")
-        user = users.find_one({"email": email})
-        if user and verify_password(password, user.get("password_hash")):
-            request.session["user_id"] = str(user["_id"])
-            return redirect("admin_dashboard" if user.get("role") == "admin" else "home")
+        user = User.objects.filter(email=email).first()
+        if user and verify_password(password, user.password_hash):
+            request.session["user_id"] = user.id
+            return redirect("admin_dashboard" if user.role == "admin" else "home")
         messages.error(request, "Invalid email or password.")
     return render(request, "login.html", {"user": current_user(request)})
+
 
 def logout_view(request):
     request.session.flush()
     return redirect("home")
+
 
 def profile(request):
     user = current_user(request)
     if not user:
         return redirect("login")
     if request.method == "POST":
-        update = {
-            "name": request.POST.get("name", "").strip(),
-            "phone": request.POST.get("phone", "").strip(),
-            "education": request.POST.get("education", "").strip(),
-            "skills": request.POST.get("skills", "").strip(),
-        }
+        user.name = request.POST.get("name", "").strip()
+        user.phone = request.POST.get("phone", "").strip()
+        user.education = request.POST.get("education", "").strip()
+        user.skills = request.POST.get("skills", "").strip()
         cv = request.FILES.get("cv")
         if cv:
             if cv.size > 5 * 1024 * 1024 or not cv.name.lower().endswith(".pdf"):
                 messages.error(request, "CV must be a PDF file smaller than 5 MB.")
                 return render(request, "profile.html", {"user": user})
             fs = FileSystemStorage(location=settings.MEDIA_ROOT / "cvs")
-            filename = fs.save(get_valid_filename(f"{user['_id']}_{cv.name}"), cv)
-            update["cv"] = "cvs/" + filename
-        users.update_one({"_id": user["_id"]}, {"$set": update})
+            filename = fs.save(get_valid_filename(f"{user.id}_{cv.name}"), cv)
+            user.cv = "cvs/" + filename
+        user.save()
         messages.success(request, "Your profile has been updated.")
         return redirect("profile")
     return render(request, "profile.html", {"user": user})
+
 
 def apply_job(request, job_id):
     user = current_user(request)
     if not user:
         return redirect("login")
-    if user.get("role") != "candidate":
+    if user.role != "candidate":
         messages.error(request, "Only candidates can apply for jobs.")
         return redirect("jobs")
-    if not user.get("cv"):
+    if not user.cv:
         messages.error(request, "Please upload your PDF CV in your profile before applying.")
         return redirect("profile")
-    job = jobs.find_one({"_id": ObjectId(job_id), "active": True})
+    job = Job.objects.filter(id=job_id, active=True).first()
     if not job:
         messages.error(request, "Job is no longer available.")
         return redirect("jobs")
-    application = {
-        "job_id": job_id, "job_title": job["title"], "company": job["company"],
-        "job_type": job.get("job_type", ""), "salary": job.get("salary", ""),
-        "location": job.get("location", ""),
-        "candidate_id": str(user["_id"]), "candidate_name": user["name"],
-        "candidate_email": user["email"], "cv": user["cv"],
-        "status": "Pending", "created_at": datetime.now(timezone.utc)
-    }
+    if Application.objects.filter(job_id=job_id, candidate_id=user.id).exists():
+        messages.warning(request, "You have already applied for this job.")
+        return redirect("my_applications")
+    application = Application(
+        id=new_id(),
+        job_id=job.id,
+        job_title=job.title,
+        company=job.company,
+        job_type=job.job_type,
+        salary=job.salary,
+        location=job.location,
+        candidate_id=user.id,
+        candidate_name=user.name,
+        candidate_email=user.email,
+        cv=user.cv,
+        status="Pending",
+        created_at=datetime.now(timezone.utc),
+    )
     try:
-        applications.insert_one(application)
-    except Exception:
+        application.save()
+    except IntegrityError:
         messages.warning(request, "You have already applied for this job.")
         return redirect("my_applications")
     messages.success(request, "Application submitted successfully.")
-    send_application_email(application, request.build_absolute_uri("/").rstrip("/"))
+    send_application_email(
+        application_email_data(application), request.build_absolute_uri("/").rstrip("/")
+    )
     return redirect("my_applications")
+
 
 def my_applications(request):
     user = current_user(request)
     if not user:
         return redirect("login")
-    rows = list(applications.find({"candidate_id": str(user["_id"])}).sort("created_at", -1))
-    for row in rows:
-        row["id"] = str(row["_id"])
+    rows = list(Application.objects.filter(candidate_id=user.id).order_by("-created_at"))
     return render(request, "my_applications.html", {"applications": rows, "user": user})
+
 
 def admin_required(request):
     user = current_user(request)
-    return user if user and user.get("role") == "admin" else None
+    return user if user and user.role == "admin" else None
+
 
 def admin_dashboard(request):
     user = admin_required(request)
     if not user:
         messages.error(request, "Please sign in with an admin account.")
         return redirect("login")
-    all_jobs = [public_job(j) for j in jobs.find().sort("created_at", -1)]
-    apps = list(applications.find().sort("created_at", -1))
-    for a in apps:
-        a["id"] = str(a["_id"])
-    return render(request, "admin_dashboard.html", {
-        "user": user, "jobs": all_jobs, "applications": apps,
-        "candidate_count": users.count_documents({"role": "candidate"}),
-        "application_count": applications.count_documents({})
-    })
+    all_jobs = list(Job.objects.all().order_by("-created_at"))
+    apps = list(Application.objects.all().order_by("-created_at"))
+    return render(
+        request,
+        "admin_dashboard.html",
+        {
+            "user": user,
+            "jobs": all_jobs,
+            "applications": apps,
+            "candidate_count": User.objects.filter(role="candidate").count(),
+            "application_count": Application.objects.count(),
+        },
+    )
+
 
 def add_job(request):
     user = admin_required(request)
@@ -181,22 +226,25 @@ def add_job(request):
         if not all(data.values()):
             messages.error(request, "Please complete all job fields.")
         else:
-            data.update({"active": True, "created_at": datetime.now(timezone.utc)})
-            jobs.insert_one(data)
+            Job.objects.create(
+                id=new_id(), active=True, created_at=datetime.now(timezone.utc), **data
+            )
             messages.success(request, "Job published.")
             return redirect("admin_dashboard")
     return render(request, "add_job.html", {"user": user})
+
 
 @require_POST
 def delete_job(request, job_id):
     if not admin_required(request):
         return redirect("login")
-    try:
-        jobs.update_one({"_id": ObjectId(job_id)}, {"$set": {"active": False}})
+    updated = Job.objects.filter(id=job_id).update(active=False)
+    if updated:
         messages.success(request, "Job removed from public listings.")
-    except InvalidId:
+    else:
         messages.error(request, "Invalid job.")
     return redirect("admin_dashboard")
+
 
 @require_POST
 def update_application(request, application_id, status):
@@ -206,12 +254,16 @@ def update_application(request, application_id, status):
     if status not in allowed:
         messages.error(request, "Invalid status.")
     else:
-        try:
-            applications.update_one({"_id": ObjectId(application_id)}, {"$set": {"status": status}})
-            application = applications.find_one({"_id": ObjectId(application_id)})
-            if application:
-                send_status_email(application, status, request.build_absolute_uri("/").rstrip("/"))
-            messages.success(request, "Application status updated.")
-        except InvalidId:
+        application = Application.objects.filter(id=application_id).first()
+        if not application:
             messages.error(request, "Invalid application.")
+        else:
+            application.status = status
+            application.save(update_fields=["status"])
+            send_status_email(
+                application_email_data(application),
+                status,
+                request.build_absolute_uri("/").rstrip("/"),
+            )
+            messages.success(request, "Application status updated.")
     return redirect("admin_dashboard")
